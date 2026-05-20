@@ -1,0 +1,284 @@
+---
+openapi: 3.0.1
+info:
+  title: Healthcare Reviews API
+  version: v1
+  description: MVP API for clinician-submitted hospital reviews and identity verification.
+paths:
+  "/api/v1/hospitals/{id}":
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      summary: Fetch a hospital with units and review stats
+      tags:
+      - Hospitals
+      security:
+      - UserId: []
+      responses:
+        '200':
+          description: hospital found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  city:
+                    type: string
+                    nullable: true
+                  state:
+                    type: string
+                    nullable: true
+                  units:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        name:
+                          type: string
+                  review_count:
+                    type: integer
+                  average_rating:
+                    type: number
+                    nullable: true
+        '404':
+          description: hospital missing
+  "/api/v1/reviews":
+    get:
+      summary: List reviews
+      tags:
+      - Reviews
+      security:
+      - UserId: []
+      parameters:
+      - name: hospital_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: reviews returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/Review"
+        '401':
+          description: unauthenticated
+    post:
+      summary: Create a review
+      tags:
+      - Reviews
+      security:
+      - UserId: []
+      parameters: []
+      responses:
+        '201':
+          description: review created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Review"
+        '422':
+          description: invalid rating
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - review
+              properties:
+                review:
+                  type: object
+                  required:
+                  - hospital_id
+                  - role_id
+                  - rating
+                  properties:
+                    hospital_id:
+                      type: integer
+                    role_id:
+                      type: integer
+                    unit_id:
+                      type: integer
+                      nullable: true
+                    rating:
+                      type: integer
+                      minimum: 1
+                      maximum: 5
+                    body:
+                      type: string
+                      nullable: true
+  "/api/v1/users/{id}/verification":
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    patch:
+      summary: Update a user's verification status (admin)
+      tags:
+      - Users
+      security:
+      - UserId: []
+        Admin: []
+      parameters: []
+      responses:
+        '200':
+          description: status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user_id:
+                    type: integer
+                  verification_status:
+                    type: string
+                  verified_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+        '403':
+          description: not an admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - verification_status
+              properties:
+                verification_status:
+                  type: string
+                  enum:
+                  - pending
+                  - verified
+                  - rejected
+                submission_id:
+                  type: integer
+                  nullable: true
+  "/api/v1/verifications":
+    post:
+      summary: Submit a verification (badge + selfie)
+      tags:
+      - Verifications
+      security:
+      - UserId: []
+      parameters: []
+      responses:
+        '201':
+          description: submission accepted
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/VerificationSubmission"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: file
+        required: true
+servers:
+- url: http://localhost:{port}
+  variables:
+    port:
+      default: '3000'
+components:
+  securitySchemes:
+    UserId:
+      type: apiKey
+      name: X-User-Id
+      in: header
+    Admin:
+      type: apiKey
+      name: X-Admin
+      in: header
+  schemas:
+    Review:
+      type: object
+      properties:
+        id:
+          type: integer
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        body:
+          type: string
+          nullable: true
+        hospital_id:
+          type: integer
+        role_id:
+          type: integer
+        unit_id:
+          type: integer
+          nullable: true
+        verified:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        submitter:
+          type: object
+          properties:
+            id:
+              type: integer
+            verification_status:
+              type: string
+              enum:
+              - pending
+              - verified
+              - rejected
+    VerificationSubmission:
+      type: object
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        status:
+          type: string
+          enum:
+          - submitted
+          - approved
+          - rejected
+        badge_url:
+          type: string
+        selfie_url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        errors:
+          type: object
